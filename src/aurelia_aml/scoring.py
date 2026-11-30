@@ -102,6 +102,8 @@ def build_alerts(
     return frame
 
 
+PRIORITY_RANK = {"LOW": 0, "MEDIUM": 1, "HIGH": 2}
+
 # Review effort per case as a multiple of its SLA, cycled by case number.
 REVIEW_EFFORT_FACTORS = (0.4, 0.55, 0.7, 0.85, 0.55, 0.95, 1.2, 0.6, 1.6, 0.75)
 
@@ -122,13 +124,21 @@ def build_cases(
         last_event_at=("window_end", "max"),
         first_alert_at=("window_end", "min"),
     )
-    high = float(80)
-    medium = float(62)
-    grouped["priority"] = np.select(
-        [grouped["maximum_alert_score"] >= high, grouped["maximum_alert_score"] >= medium],
-        ["HIGH", "MEDIUM"],
-        default="LOW",
+    # A case inherits the most severe priority among its alerts. Re-banding the maximum
+    # score here with hard-coded floors silently diverged from ``build_alerts`` whenever the
+    # configured ``high_priority_floor``/``medium_priority_floor`` changed.
+    if "priority" not in alerts.columns:
+        raise ValueError("Alerts must carry the priority assigned by build_alerts")
+    unknown = set(alerts["priority"]) - set(PRIORITY_RANK)
+    if unknown:
+        raise ValueError(f"Unknown alert priority values: {sorted(map(str, unknown))}")
+    case_rank = (
+        alerts.assign(_rank=alerts["priority"].map(PRIORITY_RANK))
+        .groupby("customer_id")["_rank"]
+        .max()
     )
+    rank_to_priority = {rank: name for name, rank in PRIORITY_RANK.items()}
+    grouped["priority"] = grouped["customer_id"].map(case_rank).map(rank_to_priority)
     grouped = grouped.sort_values(
         ["maximum_alert_score", "last_event_at"], ascending=[False, False]
     ).reset_index(drop=True)
@@ -148,7 +158,7 @@ def build_cases(
         1, unit="h"
     )
     grouped = grouped.drop(columns="first_alert_at")
-    case_number = grouped["case_id"].str[-3:].astype(int)
+    case_number = grouped["case_id"].str[4:].astype(int)
     # Deterministic synthetic review effort as a multiple of the SLA (mean ~0.8): most cases
     # finish in time, a minority runs late. Status follows from age, not from a fixed mix.
     review_factor = case_number.mod(len(REVIEW_EFFORT_FACTORS)).map(

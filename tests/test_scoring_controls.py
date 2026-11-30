@@ -132,13 +132,16 @@ def test_alert_scoring_rejects_weights_that_do_not_sum_to_one(config, analytics)
         )
 
 
-def _alert(customer: str, score: float, window_end: str) -> dict:
+def _alert(customer: str, score: float, window_end: str, priority: str | None = None) -> dict:
     end = pd.Timestamp(window_end)
+    if priority is None:
+        priority = "HIGH" if score >= 80 else "MEDIUM" if score >= 62 else "LOW"
     return {
         "alert_id": f"A-{customer}",
         "customer_id": customer,
         "scenario_id": "SC",
         "alert_score": score,
+        "priority": priority,
         "amount_try": 1000.0,
         "window_start": end - pd.Timedelta(days=1),
         "window_end": end,
@@ -185,3 +188,50 @@ def test_open_cases_past_due_are_counted_as_breaches(config, demo, analytics):
     )
     ops2 = controls.set_index("control_id").loc["OPS-02"]
     assert ops2["status"] == "BREACH"
+
+
+def test_case_priority_follows_configured_alert_floors(config, demo, analytics):
+    # Raising the configured High floor must also stop cases from being High. Cases used to
+    # re-band the maximum score with hard-coded 80/62 floors and ignored the configuration.
+    scoring = copy.deepcopy(config["scoring"])
+    scoring["alert_scoring"]["high_priority_floor"] = 101
+    alerts = build_alerts(
+        analytics["hits"],
+        analytics["kyc"],
+        analytics["anomaly"],
+        analytics["graph"],
+        config["scenarios"],
+        scoring,
+    )
+    assert alerts["alert_score"].max() >= 80
+    assert not alerts["priority"].eq("HIGH").any()
+    cases = build_cases(alerts, config["assumptions"], "2026-08-20")
+    assert not cases["priority"].eq("HIGH").any()
+    assert set(cases["assigned_queue"]) <= {"AML_STANDARD_REVIEW", "AML_TRIAGE"}
+
+
+def test_case_takes_most_severe_alert_priority(config):
+    alerts = pd.DataFrame(
+        [
+            {**_alert("C001", 70.0, "2026-08-19 10:00", "MEDIUM"), "alert_id": "A1"},
+            {**_alert("C001", 65.0, "2026-08-19 11:00", "HIGH"), "alert_id": "A2"},
+            _alert("C002", 50.0, "2026-08-19 10:00", "LOW"),
+        ]
+    )
+    cases = build_cases(alerts, config["assumptions"], "2026-08-20").set_index("customer_id")
+    assert cases.loc["C001", "priority"] == "HIGH"
+    assert cases.loc["C002", "priority"] == "LOW"
+    with pytest.raises(ValueError, match="priority"):
+        build_cases(alerts.drop(columns="priority"), config["assumptions"], "2026-08-20")
+    with pytest.raises(ValueError, match="Unknown alert priority"):
+        build_cases(alerts.assign(priority="URGENT"), config["assumptions"], "2026-08-20")
+
+
+def test_case_numbers_beyond_999_keep_their_own_review_effort(config):
+    alerts = pd.DataFrame(
+        [_alert(f"C{i:04d}", 70.0 - i * 0.001, "2026-08-01 09:00") for i in range(1, 1012)]
+    )
+    cases = build_cases(alerts, config["assumptions"], "2026-08-20").set_index("case_id")
+    # CASE001001 used to be read as case 1 (last three digits only).
+    assert cases.loc["CASE001001", "analyst_disposition"] == "ENHANCED_DUE_DILIGENCE"
+    assert cases.loc["CASE000001", "analyst_disposition"] == "NO_ESCALATION"

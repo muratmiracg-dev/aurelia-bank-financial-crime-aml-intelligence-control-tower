@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Case priority now inherits the most severe priority of the customer's alerts. `build_cases`
+  re-banded the maximum alert score with hard-coded 80/62 floors, so changing
+  `high_priority_floor` or `medium_priority_floor` in `config/scoring.yml` moved alerts but not
+  cases, their SLA, queue or the OPS-03 control. Case numbers above 999 also reused the review
+  effort and disposition of case `n mod 1000` (only the last three digits were read). At the
+  committed configuration all outputs are unchanged.
 - Control OPS-02 ("open SLA breaches = 0") could never fail. Every case's creation time was
   pulled forward to at most `sla_days - 1` before the snapshot, whenever its alerts actually
   fired, so every open case was due after the snapshot; statuses came from a fixed 3:1:1

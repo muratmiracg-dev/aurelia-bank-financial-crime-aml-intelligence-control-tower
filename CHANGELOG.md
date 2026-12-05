@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The investigation workbook, executive deck and PDF report still showed the original
+  snapshot from before the case-lifecycle and as-of fixes: 76 Closed / 25 In Review / 25 Open
+  cases, 50 active cases (OPS-01), case dates pulled forward to the snapshot, alert windows and
+  transaction evidence including activity after the 20 August cut-off, and stale alert-trend,
+  case-workload and overview charts. The workbook's Cases, Alert Evidence, Transaction Evidence
+  and Controls tables are refreshed from `artifacts/results` with formula results recalculated,
+  and the deck (slides 2 and 9) and report (pages 2, 3, 6 and 9) now show 125 Closed and 1 In
+  Review. These files have no builder in the repository, so they were patched in place.
+  `tests/test_deliverable_consistency.py` now fails when they drift from the committed results.
 - Case priority now inherits the most severe priority of the customer's alerts. `build_cases`
   re-banded the maximum alert score with hard-coded 80/62 floors, so changing
   `high_priority_floor` or `medium_priority_floor` in `config/scoring.yml` moved alerts but not

@@ -210,3 +210,67 @@ def test_scenarios_reject_duplicate_transaction_ids(config, demo):
 def test_synthetic_holdout_recall(analytics, scenario, minimum_recall):
     row = analytics["performance"].loc[analytics["performance"]["scenario_id"] == scenario].iloc[0]
     assert row["recall"] >= minimum_recall
+
+
+def _dormant_case(config, days_dormant_before_activity):
+    """One dormant account with a single material inflow some days after going dormant."""
+    as_of = pd.Timestamp(config["assumptions"]["as_of_date"])
+    accounts = pd.DataFrame(
+        {
+            "account_id": ["A1"],
+            "customer_id": ["C1"],
+            "dormant_flag": [True],
+            "dormant_since": [as_of - pd.to_timedelta(days_dormant_before_activity + 1, unit="D")],
+        }
+    )
+    transactions = pd.DataFrame(
+        {
+            "transaction_id": ["T1"],
+            "timestamp": [as_of - pd.to_timedelta(1, unit="D")],
+            "customer_id": ["C1"],
+            "account_id": ["A1"],
+            "direction": ["IN"],
+            "counterparty_id": ["EXT1"],
+            "counterparty_country": ["TR"],
+            "transaction_type": ["WIRE_TRANSFER"],
+            "amount_try": [250_000.0],
+            "cash_flag": [False],
+        }
+    )
+    hits = run_scenarios(transactions, accounts, config["scenarios"], config["assumptions"])
+    return hits.loc[hits["scenario_id"] == "DORMANT_REACTIVATION"]
+
+
+def test_dormant_reactivation_requires_the_governed_dormancy_period(config):
+    # The configured dormant_days (180) was ignored: activity a few days after an
+    # account was flagged dormant counted as a reactivation of a long-dormant account.
+    period = int(config["scenarios"]["scenarios"]["DORMANT_REACTIVATION"]["dormant_days"])
+    assert _dormant_case(config, period - 30).empty
+    assert len(_dormant_case(config, period + 30)) == 1
+
+
+def test_dormant_reactivation_requires_dormant_since_dates(config):
+    accounts = pd.DataFrame(
+        {
+            "account_id": ["A1"],
+            "customer_id": ["C1"],
+            "dormant_flag": [True],
+            "dormant_since": [pd.NaT],
+        }
+    )
+    transactions = pd.DataFrame(
+        {
+            "transaction_id": ["T1"],
+            "timestamp": [pd.Timestamp(config["assumptions"]["as_of_date"])],
+            "customer_id": ["C1"],
+            "account_id": ["A1"],
+            "direction": ["IN"],
+            "counterparty_id": ["EXT1"],
+            "counterparty_country": ["TR"],
+            "transaction_type": ["WIRE_TRANSFER"],
+            "amount_try": [250_000.0],
+            "cash_flag": [False],
+        }
+    )
+    with pytest.raises(DataQualityError, match="dormant-since date"):
+        run_scenarios(transactions, accounts, config["scenarios"], config["assumptions"])

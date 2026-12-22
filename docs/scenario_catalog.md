@@ -6,7 +6,7 @@ All parameters below are fictional internal settings for a portfolio demonstrati
 |---|---|---|---|---|
 | `STRUCTURING` | At least five cash inflows between 70% and 100% of the internal amount parameter in a rolling 48-hour window | Count, amount, source transactions | TRY 50,000 amount parameter; five transactions | Cash-intensive legitimate activity |
 | `RAPID_MOVEMENT` | A material inflow followed by outbound value of at least 80% within 24 hours | Inflow, outbound ratio, chronology | TRY 120,000 inflow; 80% ratio | Payroll, settlement or treasury pass-through |
-| `DORMANT_REACTIVATION` | Material activity on an account designated dormant | Dormancy status, amount, event time | TRY 100,000; 180-day context | Legitimate reactivation after inactivity |
+| `DORMANT_REACTIVATION` | Material activity on an account designated dormant, at least 180 days after its dormant-since date | Dormancy status and date, amount, event time | TRY 100,000; 180-day dormancy (`dormant_days`) | Legitimate reactivation after inactivity |
 | `FUNNEL_MULE` | At least five distinct incoming counterparties and material inflow followed by at least 75% outbound within 48 hours | Fan-in, amount, outbound ratio | Five counterparties; TRY 200,000; 75% | Marketplace, collections or family aggregation |
 | `CIRCULAR_TRANSFER` | Three-node internal directed cycle in a 48-hour high-value subgraph | Cycle members, edges, source transactions | TRY 75,000 minimum edge | Legitimate intercompany or group treasury activity |
 | `HIGH_RISK_GEOGRAPHY` | At least two transactions and TRY 150,000 with fictitious jurisdiction `XH` in 30 days | Country, value, count | Two transactions; TRY 150,000 | Legitimate trade or remittance corridor |

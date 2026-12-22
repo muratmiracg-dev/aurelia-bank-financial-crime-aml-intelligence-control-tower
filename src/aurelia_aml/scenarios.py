@@ -210,9 +210,20 @@ def _dormant_reactivation(
     account_status = accounts[["account_id", "dormant_flag", "dormant_since"]].copy()
     joined = tx.merge(account_status, on="account_id", how="left", validate="many_to_one")
     minimum = float(cfg["minimum_amount_try"])
-    candidates = joined.loc[
-        joined["dormant_flag"].fillna(False) & (joined["amount_try"] >= minimum)
-    ]
+    dormant_days = int(cfg["dormant_days"])
+    if dormant_days < 0:
+        raise DataQualityError("Dormant reactivation requires a non-negative dormancy period")
+    flagged = joined["dormant_flag"].fillna(False).astype(bool)
+    try:
+        since = pd.to_datetime(joined["dormant_since"], errors="raise")
+    except (TypeError, ValueError) as exc:
+        raise DataQualityError("Dormant-since dates must be valid") from exc
+    if (flagged & since.isna()).any():
+        raise DataQualityError("Dormant-flagged accounts require a dormant-since date")
+    # Only activity after at least the governed dormancy period counts as reactivation;
+    # activity from before the account went dormant, or after a short lull, does not.
+    dormant_long_enough = joined["timestamp"] >= since + pd.to_timedelta(dormant_days, unit="D")
+    candidates = joined.loc[flagged & dormant_long_enough & (joined["amount_try"] >= minimum)]
     hits = []
     for customer, group in candidates.groupby("customer_id"):
         row = group.loc[group["amount_try"].idxmax()]

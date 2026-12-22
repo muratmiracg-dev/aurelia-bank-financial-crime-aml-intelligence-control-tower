@@ -47,7 +47,7 @@ Traditional AML demos often stop at a rule or anomaly score. This project implem
 | KYC risk | Geography, PEP, synthetic screening, occupation, channel and control gaps | 0–100 score, risk band and reason |
 | Structuring | Rolling 48-hour cash clustering below an internal amount parameter | Count, value, source transactions and rationale |
 | Rapid movement | Material inflow followed by concentrated outbound value | Outbound ratio and chronology |
-| Dormant reactivation | Material activity on a dormant-designated account | Account state and triggering transaction |
+| Dormant reactivation | Material activity on an account dormant for at least the configured period | Account state and triggering transaction |
 | Funnel / mule | Many incoming counterparties followed by concentrated outflow | Fan-in, inflow and outbound ratio |
 | Circular transfer | Three-node high-value internal transfer cycle | Cycle members and edge evidence |
 | Geography | Material activity with fictitious test jurisdiction `XH` | Country, count and aggregate value |
